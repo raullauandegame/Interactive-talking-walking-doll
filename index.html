@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Boneco Andarilho - Segurar pra Arrastar, Clicar pra Multiplicar</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background: linear-gradient(145deg, #1a472a 0%, #0e2a1a 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', cursive, sans-serif;
+            overflow: hidden;
+            position: relative;
+            cursor: crosshair;
+        }
+
+        .world {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            overflow: hidden;
+        }
+
+        .walker {
+            position: absolute;
+            width: 70px;
+            height: 70px;
+            cursor: grab;
+            z-index: 20;
+            filter: drop-shadow(2px 4px 8px rgba(0,0,0,0.3));
+        }
+
+        /* quando está sendo arrastado */
+        .walker.dragging {
+            cursor: grabbing;
+            z-index: 999;
+            filter: drop-shadow(4px 8px 12px rgba(0,0,0,0.5));
+            transition: none;
+        }
+
+        /* animação de flutuação quando não está arrastando */
+        .walker.walking-float {
+            animation: floatSoft 3s infinite ease-in-out;
+        }
+
+        @keyframes floatSoft {
+            0% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-3px) rotate(1deg); }
+            100% { transform: translateY(0px) rotate(0deg); }
+        }
+
+        .speech-bubble {
+            position: absolute;
+            background: white;
+            border-radius: 30px;
+            padding: 6px 12px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #2c3e2f;
+            white-space: nowrap;
+            font-family: 'Comic Neue', 'Comic Sans MS', cursive;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            top: -35px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 25;
+            pointer-events: none;
+            animation: fadePop 0.2s ease-out;
+            border: 2px solid #ffdd99;
+        }
+
+        .speech-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -8px;
+            left: 50%;
+            margin-left: -6px;
+            border-width: 8px 6px 0 6px;
+            border-style: solid;
+            border-color: white transparent transparent transparent;
+        }
+
+        @keyframes fadePop {
+            0% { opacity: 0; transform: translateX(-50%) scale(0.8); }
+            100% { opacity: 1; transform: translateX(-50%) scale(1); }
+        }
+
+        .counter-panel {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(8px);
+            padding: 12px 24px;
+            border-radius: 60px;
+            color: #f9e0a0;
+            font-weight: bold;
+            font-size: 1.6rem;
+            font-family: monospace;
+            z-index: 100;
+            border: 1px solid gold;
+            box-shadow: 0 0 15px rgba(0,0,0,0.5);
+        }
+
+        .counter-panel span {
+            color: #ffd966;
+            font-size: 2rem;
+            margin-right: 8px;
+        }
+
+        .info {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(5px);
+            padding: 8px 18px;
+            border-radius: 40px;
+            color: #e0e0b0;
+            font-size: 0.9rem;
+            font-weight: bold;
+            z-index: 100;
+            pointer-events: none;
+            font-family: monospace;
+        }
+
+        .reset-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #ffaa33;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-family: inherit;
+            cursor: pointer;
+            z-index: 101;
+            box-shadow: 0 4px 10px black;
+            transition: 0.1s linear;
+            font-size: 1rem;
+            color: #2c1a0a;
+        }
+
+        .reset-btn:hover {
+            background: #ffcc55;
+            transform: scale(0.97);
+        }
+
+        .click-ripple {
+            position: absolute;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,240,150,0.6) 0%, rgba(255,200,100,0) 80%);
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            animation: ripple 0.5s ease-out forwards;
+            z-index: 15;
+        }
+
+        @keyframes ripple {
+            0% { opacity: 0.8; transform: translate(-50%, -50%) scale(0.2);}
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(2);}
+        }
+
+        @media (max-width: 600px) {
+            .walker { width: 55px; height: 55px; }
+            .speech-bubble { font-size: 10px; white-space: nowrap; top: -30px; padding: 4px 8px; }
+            .counter-panel { font-size: 1.2rem; padding: 6px 16px; }
+            .counter-panel span { font-size: 1.5rem; }
+            .info { font-size: 0.7rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="world" id="worldContainer"></div>
+<div class="counter-panel">
+    <span>👥</span> <span id="bonecoCount">1</span>
+</div>
+<div class="info">
+    ✨ CLIQUE rápido em qualquer lugar → novo boneco!<br>
+    🖱️ SEGURE o botão no boneco e arraste → mova ele pela tela!<br>
+    💬 Cada boneco anda e fala sozinho
+</div>
+<button class="reset-btn" id="resetBtn">🌱 Resetar</button>
+
+<script>
+    // Lista de frases divertidas
+    const frases = [
+        "🤔 Será que existem biscoitos?",
+        "🍕 Pizza é vida!",
+        "🐱‍👤 Ninja das sombras",
+        "💨 Corre que o vento levou",
+        "🎵 Tralalá...",
+        "🧀 Queijo é tudo",
+        "🚀 Bora pra lua?",
+        "🐌 Devagar se vai longe",
+        "🍌 Bananas são amarelas",
+        "✨ Puf! Mágica!",
+        "🐸 Coaxo digital",
+        "⚡ Eu sou rápido!",
+        "💤 Hora do cochilo...",
+        "🎮 Up! Level++",
+        "🐣 Piu piu!",
+        "🌻 Girassol dança",
+        "🍬 Doce ou travessura?",
+        "🎈 Flutuar é legal",
+        "🧸 Abraço apertado",
+        "🐕 Woof! (ou não)",
+        "🍦 Sorvete derrete",
+        "🌧️ Chove chuvisco",
+        "🌈 Arco-íris portátil",
+        "🤖 Beep boop bop",
+        "🎶 Dancinha do boneco",
+        "👋 Me solta!",
+        "🌟 Sou livre!",
+        "😜 Hihi!",
+        "🍪 Quer biscoito?"
+    ];
+
+    let bonecos = [];
+    let nextId = 1;
+    let contador = 1;
+    const world = document.getElementById('worldContainer');
+    
+    // Delay para diferenciar clique de arrasto
+    let dragDelayTimer = null;
+    let dragPreventClick = false;
+
+    function getRandomFrase() {
+        return frases[Math.floor(Math.random() * frases.length)];
+    }
+
+    // Classe BonecoAndarilho
+    class BonecoAndarilho {
+        constructor(id, x, y) {
+            this.id = id;
+            this.element = null;
+            this.x = x;
+            this.y = y;
+            this.vx = (Math.random() - 0.5) * 2.2;
+            this.vy = (Math.random() - 0.5) * 2.2;
+            if (Math.abs(this.vx) < 0.4) this.vx += (Math.random() > 0.5 ? 0.6 : -0.6);
+            if (Math.abs(this.vy) < 0.4) this.vy += (Math.random() > 0.5 ? 0.5 : -0.5);
+            this.lastSpeakTime = Date.now() - Math.random() * 3000;
+            this.animationFrame = null;
+            this.active = true;
+            this.isDragging = false;
+            this.dragOffsetX = 0;
+            this.dragOffsetY = 0;
+            this.dragStarted = false; // pra saber se realmente arrastou
+            this.pendingClick = true;  // se o click deve ser disparado (se não arrastar)
+            
+            this.createDomElement();
+            this.setupDragEvents();
+            this.startWalking();
+        }
+
+        createDomElement() {
+            const div = document.createElement('div');
+            div.className = 'walker walking-float';
+            div.setAttribute('data-id', this.id);
+            div.innerHTML = `
+                <div style="position: relative; width: 100%; height: 100%; pointer-events: none;">
+                    <svg viewBox="0 0 100 100" style="width:100%; height:100%; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.2));">
+                        <circle cx="50" cy="45" r="28" fill="#FDD7A4" stroke="#C07C40" stroke-width="2"/>
+                        <circle cx="37" cy="42" r="5" fill="white" stroke="#4A2A1A" stroke-width="1.5"/>
+                        <circle cx="63" cy="42" r="5" fill="white" stroke="#4A2A1A" stroke-width="1.5"/>
+                        <circle cx="39" cy="43" r="2.5" fill="#2E241F"/>
+                        <circle cx="65" cy="43" r="2.5" fill="#2E241F"/>
+                        <line x1="30" y1="33" x2="42" y2="35" stroke="#5C3E1F" stroke-width="3" stroke-linecap="round"/>
+                        <line x1="70" y1="33" x2="58" y2="35" stroke="#5C3E1F" stroke-width="3" stroke-linecap="round"/>
+                        <path d="M40 55 Q50 65 60 55" fill="none" stroke="#A1552B" stroke-width="3" stroke-linecap="round"/>
+                        <circle cx="30" cy="50" r="4" fill="#FFA5A5" opacity="0.6"/>
+                        <circle cx="70" cy="50" r="4" fill="#FFA5A5" opacity="0.6"/>
+                        <path d="M30 25 L50 10 L70 25 L50 20 Z" fill="#FFB347" stroke="#C97D2B" stroke-width="2"/>
+                        <rect x="38" y="68" width="24" height="22" rx="8" fill="#6BCB77" stroke="#4A9E58" stroke-width="2"/>
+                        <line x1="28" y1="58" x2="15" y2="75" stroke="#FDD7A4" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="72" y1="58" x2="85" y2="75" stroke="#FDD7A4" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="44" y1="88" x2="38" y2="98" stroke="#6D8C54" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="56" y1="88" x2="62" y2="98" stroke="#6D8C54" stroke-width="5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+            `;
+            div.style.left = `${this.x}px`;
+            div.style.top = `${this.y}px`;
+            this.element = div;
+            world.appendChild(this.element);
+        }
+
+        setupDragEvents() {
+            const el = this.element;
+            
+            let startMouseX = 0, startMouseY = 0;
+            let hasMoved = false;
+            
+            const onMouseDown = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!this.active) return;
+                
+                // Guardar posição inicial para detectar movimento
+                let clientX, clientY;
+                if (e.type === 'mousedown') {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                } else {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                }
+                startMouseX = clientX;
+                startMouseY = clientY;
+                hasMoved = false;
+                
+                const rect = el.getBoundingClientRect();
+                this.dragOffsetX = clientX - rect.left;
+                this.dragOffsetY = clientY - rect.top;
+                
+                // Pequeno delay para decidir se é clique ou arrasto
+                dragDelayTimer = setTimeout(() => {
+                    // Se passou o tempo sem levantar, inicia o arrasto (mesmo sem movimento)
+                    if (this.active && !this.isDragging) {
+                        this.isDragging = true;
+                        this.dragStarted = true;
+                        el.classList.add('dragging');
+                        el.classList.remove('walking-float');
+                        el.style.cursor = 'grabbing';
+                        // Adiciona listeners globais
+                        window.addEventListener('mousemove', this.boundOnDragMove);
+                        window.addEventListener('mouseup', this.boundOnDragEnd);
+                        window.addEventListener('touchmove', this.boundOnDragMove, { passive: false });
+                        window.addEventListener('touchend', this.boundOnDragEnd);
+                        window.addEventListener('touchcancel', this.boundOnDragEnd);
+                    }
+                }, 100); // 100ms pra decidir arrasto
+            };
+            
+            const onMouseMove = (e) => {
+                if (!this.active || this.isDragging) return;
+                
+                let clientX, clientY;
+                if (e.type === 'mousemove') {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                } else {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                }
+                
+                // Se moveu mais que 5px, já considera que é arrasto e cancela o clique futuro
+                const dx = Math.abs(clientX - startMouseX);
+                const dy = Math.abs(clientY - startMouseY);
+                if (dx > 5 || dy > 5) {
+                    hasMoved = true;
+                    // Se ainda não começou o arrasto mas já moveu, força início imediato
+                    if (!this.isDragging && dragDelayTimer) {
+                        clearTimeout(dragDelayTimer);
+                        dragDelayTimer = null;
+                        this.isDragging = true;
+                        this.dragStarted = true;
+                        this.element.classList.add('dragging');
+                        this.element.classList.remove('walking-float');
+                        this.element.style.cursor = 'grabbing';
+                        window.addEventListener('mousemove', this.boundOnDragMove);
+                        window.addEventListener('mouseup', this.boundOnDragEnd);
+                        window.addEventListener('touchmove', this.boundOnDragMove, { passive: false });
+                        window.addEventListener('touchend', this.boundOnDragEnd);
+                        window.addEventListener('touchcancel', this.boundOnDragEnd);
+                    }
+                }
+            };
+            
+            const onDragMove = (e) => {
+                if (!this.isDragging || !this.active) return;
+                e.preventDefault();
+                
+                let clientX, clientY;
+                if (e.type === 'mousemove') {
+                    clientX = e.clientX;
+                    clientY = e.clientY;
+                } else {
+                    clientX = e.touches[0].clientX;
+                    clientY = e.touches[0].clientY;
+                }
+                
+                let newX = clientX - this.dragOffsetX;
+                let newY = clientY - this.dragOffsetY;
+                
+                const maxX = window.innerWidth - 70;
+                const maxY = window.innerHeight - 70;
+                newX = Math.min(maxX, Math.max(0, newX));
+                newY = Math.min(maxY, Math.max(0, newY));
+                
+                this.x = newX;
+                this.y = newY;
+                this.element.style.left = `${this.x}px`;
+                this.element.style.top = `${this.y}px`;
+                
+                // Durante arrasto, zera velocidade
+                this.vx = 0;
+                this.vy = 0;
+            };
+            
+            const onDragEnd = (e) => {
+                if (dragDelayTimer) {
+                    clearTimeout(dragDelayTimer);
+                    dragDelayTimer = null;
+                }
+                
+                if (this.isDragging) {
+                    this.isDragging = false;
+                    this.element.classList.remove('dragging');
+                    this.element.classList.add('walking-float');
+                    this.element.style.cursor = 'grab';
+                    
+                    window.removeEventListener('mousemove', this.boundOnDragMove);
+                    window.removeEventListener('mouseup', this.boundOnDragEnd);
+                    window.removeEventListener('touchmove', this.boundOnDragMove);
+                    window.removeEventListener('touchend', this.boundOnDragEnd);
+                    window.removeEventListener('touchcancel', this.boundOnDragEnd);
+                    
+                    // Dá uma pequena velocidade após arrasto
+                    if (this.active) {
+                        this.vx = (Math.random() - 0.5) * 1.8;
+                        this.vy = (Math.random() - 0.5) * 1.8;
+                        if (Math.abs(this.vx) < 0.3) this.vx += (Math.random() > 0.5 ? 0.5 : -0.5);
+                        if (Math.abs(this.vy) < 0.3) this.vy += (Math.random() > 0.5 ? 0.5 : -0.5);
+                    }
+                }
+                
+                // Se arrastou, impede o clique
+                if (this.dragStarted || hasMoved) {
+                    // Impede que o clique no mundo seja disparado por este boneco
+                    const preventClickEvent = (clickE) => {
+                        clickE.stopPropagation();
+                        this.element.removeEventListener('click', preventClickEvent);
+                    };
+                    this.element.addEventListener('click', preventClickEvent);
+                }
+                
+                this.dragStarted = false;
+                hasMoved = false;
+            };
+            
+            this.boundOnMouseDown = onMouseDown.bind(this);
+            this.boundOnMouseMove = onMouseMove.bind(this);
+            this.boundOnMouseUp = onDragEnd.bind(this);
+            this.boundOnDragMove = onDragMove.bind(this);
+            this.boundOnDragEnd = onDragEnd.bind(this);
+            
+            el.addEventListener('mousedown', this.boundOnMouseDown);
+            el.addEventListener('touchstart', this.boundOnMouseDown, { passive: false });
+            window.addEventListener('mousemove', this.boundOnMouseMove);
+            window.addEventListener('mouseup', this.boundOnMouseUp);
+            window.addEventListener('touchmove', this.boundOnMouseMove);
+            window.addEventListener('touchend', this.boundOnMouseUp);
+            
+            // Impede propagação do clique para não criar boneco duplicado ao clicar no boneco
+            // Mas queremos que clicando no boneco também crie novo boneco (multiplicação)!
+            // A lógica: se não arrastou, o clique deve criar um novo boneco na posição.
+            // Porém o clique no boneco vai propagar pro mundo, e o mundo vai criar.
+            // Para evitar duplicar, vamos permitir a propagação normalmente, mas garantindo
+            // que o evento de clique do boneco não seja capturado duas vezes.
+            // Deixamos como está: o mundo vai ouvir e criar novo, e o boneco não vai impedir.
+            // Mas com o preventClickEvent acima, se arrastou não vai criar.
+        }
+        
+        startWalking() {
+            const step = () => {
+                if (!this.active) return;
+                if (!this.isDragging) {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    
+                    const maxX = window.innerWidth - 70;
+                    const maxY = window.innerHeight - 70;
+                    const minX = 0;
+                    const minY = 0;
+                    
+                    if (this.x <= minX) { this.x = minX; this.vx = Math.abs(this.vx); }
+                    if (this.x >= maxX) { this.x = maxX; this.vx = -Math.abs(this.vx); }
+                    if (this.y <= minY) { this.y = minY; this.vy = Math.abs(this.vy); }
+                    if (this.y >= maxY) { this.y = maxY; this.vy = -Math.abs(this.vy); }
+                    
+                    this.element.style.left = `${this.x}px`;
+                    this.element.style.top = `${this.y}px`;
+                    
+                    const rotateVal = this.vx * 1.5;
+                    this.element.style.transform = `rotate(${Math.min(8, Math.max(-8, rotateVal))}deg)`;
+                }
+                
+                const now = Date.now();
+                if (now - this.lastSpeakTime > (Math.random() * 3500 + 2000)) {
+                    this.speakRandom();
+                    this.lastSpeakTime = now;
+                }
+                this.animationFrame = requestAnimationFrame(step);
+            };
+            this.animationFrame = requestAnimationFrame(step);
+        }
+        
+        speakRandom() {
+            if (!this.active || !this.element) return;
+            const frase = getRandomFrase();
+            const bubble = document.createElement('div');
+            bubble.className = 'speech-bubble';
+            bubble.textContent = frase;
+            this.element.appendChild(bubble);
+            setTimeout(() => {
+                if (bubble && bubble.parentNode) bubble.remove();
+            }, 2000);
+        }
+        
+        destroy() {
+            this.active = false;
+            if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
+            if (this.element) {
+                this.element.removeEventListener('mousedown', this.boundOnMouseDown);
+                this.element.removeEventListener('touchstart', this.boundOnMouseDown);
+                if (this.element.parentNode) this.element.remove();
+            }
+            window.removeEventListener('mousemove', this.boundOnMouseMove);
+            window.removeEventListener('mouseup', this.boundOnMouseUp);
+            window.removeEventListener('touchmove', this.boundOnMouseMove);
+            window.removeEventListener('touchend', this.boundOnMouseUp);
+            window.removeEventListener('mousemove', this.boundOnDragMove);
+            window.removeEventListener('mouseup', this.boundOnDragEnd);
+            window.removeEventListener('touchmove', this.boundOnDragMove);
+            window.removeEventListener('touchend', this.boundOnDragEnd);
+        }
+    }
+    
+    function criarNovoBoneco(cliqueX, cliqueY) {
+        let x = cliqueX - 35;
+        let y = cliqueY - 35;
+        const maxX = window.innerWidth - 70;
+        const maxY = window.innerHeight - 70;
+        x = Math.min(maxX, Math.max(0, x));
+        y = Math.min(maxY, Math.max(0, y));
+        
+        const novoId = nextId++;
+        const novoBoneco = new BonecoAndarilho(novoId, x, y);
+        bonecos.push(novoBoneco);
+        contador++;
+        atualizarContador();
+        criarRipple(cliqueX, cliqueY);
+        
+        // Feedback visual extra
+        const pop = document.createElement('div');
+        pop.textContent = '+1';
+        pop.style.position = 'fixed';
+        pop.style.left = `${cliqueX}px`;
+        pop.style.top = `${cliqueY - 20}px`;
+        pop.style.color = '#ffdd88';
+        pop.style.fontWeight = 'bold';
+        pop.style.fontSize = '1.5rem';
+        pop.style.textShadow = '1px 1px 0 black';
+        pop.style.pointerEvents = 'none';
+        pop.style.zIndex = '200';
+        pop.style.animation = 'fadePop 0.6s ease-out forwards';
+        document.body.appendChild(pop);
+        setTimeout(() => pop.remove(), 600);
+    }
+    
+    function criarRipple(x, y) {
+        const ripple = document.createElement('div');
+        ripple.className = 'click-ripple';
+        ripple.style.left = `${x}px`;
+        ripple.style.top = `${y}px`;
+        world.appendChild(ripple);
+        setTimeout(() => ripple.remove(), 500);
+    }
+    
+    function atualizarContador() {
+        const spanCont = document.getElementById('bonecoCount');
+        if (spanCont) spanCont.innerText = contador;
+    }
+    
+    function resetarMundo() {
+        for (let b of bonecos) {
+            b.destroy();
+        }
+        bonecos = [];
+        contador = 0;
+        nextId = 1;
+        atualizarContador();
+        
+        const startX = window.innerWidth / 2 - 35;
+        const startY = window.innerHeight / 2 - 35;
+        const primeiroBoneco = new BonecoAndarilho(nextId++, startX, startY);
+        bonecos.push(primeiroBoneco);
+        contador = 1;
+        atualizarContador();
+        
+        const mensagemReset = document.createElement('div');
+        mensagemReset.textContent = '🌱 Mundo resetado! Clique pra multiplicar, segure e arraste os bonecos! 🌱';
+        mensagemReset.style.position = 'fixed';
+        mensagemReset.style.bottom = '80px';
+        mensagemReset.style.left = '50%';
+        mensagemReset.style.transform = 'translateX(-50%)';
+        mensagemReset.style.backgroundColor = '#222';
+        mensagemReset.style.color = '#ffdd99';
+        mensagemReset.style.padding = '8px 20px';
+        mensagemReset.style.borderRadius = '40px';
+        mensagemReset.style.fontWeight = 'bold';
+        mensagemReset.style.zIndex = '200';
+        mensagemReset.style.fontFamily = 'monospace';
+        mensagemReset.style.backdropFilter = 'blur(6px)';
+        mensagemReset.style.border = '1px solid gold';
+        mensagemReset.style.textAlign = 'center';
+        document.body.appendChild(mensagemReset);
+        setTimeout(() => mensagemReset.remove(), 2500);
+    }
+    
+    function onWorldClick(e) {
+        // Se clicou no botão reset, não cria boneco
+        if (e.target.id === 'resetBtn' || e.target.closest('#resetBtn')) return;
+        
+        // Cria novo boneco na posição do clique
+        const cx = e.clientX;
+        const cy = e.clientY;
+        criarNovoBoneco(cx, cy);
+    }
+    
+    function handleResize() {
+        for (let b of bonecos) {
+            if (!b.active || b.isDragging) continue;
+            let newX = b.x;
+            let newY = b.y;
+            const maxX = window.innerWidth - 70;
+            const maxY = window.innerHeight - 70;
+            newX = Math.min(maxX, Math.max(0, newX));
+            newY = Math.min(maxY, Math.max(0, newY));
+            if (newX !== b.x || newY !== b.y) {
+                b.x = newX;
+                b.y = newY;
+                if (b.element) {
+                    b.element.style.left = `${b.x}px`;
+                    b.element.style.top = `${b.y}px`;
+                }
+            }
+        }
+    }
+    
+    function iniciar() {
+        const startX = window.innerWidth / 2 - 35;
+        const startY = window.innerHeight / 2 - 35;
+        const bonecoInicial = new BonecoAndarilho(nextId++, startX, startY);
+        bonecos.push(bonecoInicial);
+        contador = 1;
+        atualizarContador();
+        
+        world.addEventListener('click', onWorldClick);
+        window.addEventListener('resize', () => handleResize());
+        
+        const resetBtn = document.getElementById('resetBtn');
+        resetBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            resetarMundo();
+        });
+    }
+    
+    iniciar();
+</script>
+</body>
+</html>
+
+
+
